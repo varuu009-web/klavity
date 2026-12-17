@@ -23,12 +23,22 @@
 
 
 import { defineConfig, devices } from '@playwright/test';
-import { env } from './config/env.js';
+import { fileURLToPath } from 'node:url';
+import { AUTH_STATE_PATH, env } from './config/env.js';
+
+const recordingsOff = { screenshot: 'off', video: 'off', trace: 'off' };
+
+const authUse = {
+    ...devices['Desktop Chrome'],
+    headless: !!process.env.CI,
+    ...recordingsOff
+};
 
 export default defineConfig({
 
     testDir: './tests',
 
+    captureGitInfo: { commit: false, diff: false },
     fullyParallel: false,
 
     forbidOnly: !!process.env.CI,
@@ -37,16 +47,20 @@ export default defineConfig({
 
     workers: 1,
 
+    // Discard per-test files, including automatic error-context.md. The
+    // separate authentication state is outside Playwright's output directory.
+    preserveOutput: 'never',
+    quiet: true,
     reporter: [
+        // Must run before the built-in reporters serialize failure details.
+        [fileURLToPath(new URL('./reporters/protectEvidence.js', import.meta.url))],
         ['list'],
-        ['html', { open: 'never' }]
+        ['html', { open: 'never', noSnippets: true, noCopyPrompt: true }]
     ],
 
     use: {
         baseURL: env.baseURL,
-        screenshot: 'only-on-failure',
-        video: 'retain-on-failure',
-        trace: 'retain-on-failure',
+        ...recordingsOff,
     },
 
     projects: [
@@ -55,23 +69,23 @@ export default defineConfig({
         {
             name: 'setup',
             testMatch: /auth\.setup\.js/,
-            use: {
-                ...devices['Desktop Chrome'],
-                headless: false
-            }
+            retries: 0,
+            use: authUse
         },
 
         // Module test cases
         {
             name: 'chromium',
-            testIgnore: '**/auth/**',
+            // File exclusion still applies when CLI grep filters are replaced.
+            testIgnore: ['**/auth/**', '**/*.creates-ticket.spec.js'],
+            grepInvert: /@creates-ticket\b/,
 
             use: {
                 ...devices['Desktop Chrome'],
-                storageState: 'playwright/.auth/user.json',
+                storageState: AUTH_STATE_PATH,
 
                 // Browser configuration
-                headless: false,
+                headless: !!process.env.CI,
 
                 // Automatically accept tab capture permission
                 launchOptions: {
@@ -88,10 +102,8 @@ export default defineConfig({
         {
             name: 'login',
             testMatch: /login\.spec\.js/,
-            use: {
-                ...devices['Desktop Chrome'],
-                headless: false
-            }
+            retries: 0,
+            use: authUse
         }
     ]
 });

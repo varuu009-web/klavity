@@ -1,24 +1,44 @@
 name: Klavity UI tests
 on:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   ui-tests:
     runs-on: ubuntu-latest
-    env:
-      BASE_URL: ${{ secrets.QA_BASE_URL }}
-      TEST_EMAIL: ${{ secrets.QA_TEST_EMAIL }}
-      TEST_PASSWORD: ${{ secrets.QA_TEST_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
+      - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:smoke
+      - name: Validate QA configuration
+        env:
+          BASE_URL: ${{ secrets.QA_BASE_URL }}
+          TEST_EMAIL: ${{ secrets.QA_TEST_EMAIL }}
+          TEST_OTP: ${{ secrets.QA_TEST_OTP }}
+        run: node --input-type=module -e "import { getAuthCredentials } from './config/env.js'; getAuthCredentials();"
+      - name: Authenticate once and run dashboard smoke
+        id: smoke
+        env:
+          BASE_URL: ${{ secrets.QA_BASE_URL }}
+          TEST_EMAIL: ${{ secrets.QA_TEST_EMAIL }}
+          TEST_OTP: ${{ secrets.QA_TEST_OTP }}
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/klavity-smoke/html
+        run: npx playwright test dashboard.spec.js --project=chromium --grep "@smoke" --retries=0
+      - name: Verify protected HTML and embedded report data
+        id: verify
+        if: ${{ !cancelled() && (steps.smoke.outcome == 'success' || steps.smoke.outcome == 'failure') }}
+        env:
+          BASE_URL: ${{ secrets.QA_BASE_URL }}
+          TEST_EMAIL: ${{ secrets.QA_TEST_EMAIL }}
+          TEST_OTP: ${{ secrets.QA_TEST_OTP }}
+        run: node validation/verify-ci-report.js "${{ runner.temp }}/klavity-smoke"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() && steps.verify.outcome == 'success' && steps.verify.outputs.verified == 'true' }}
         with:
           name: playwright-report
-          path: playwright-report/
+          path: ${{ runner.temp }}/klavity-smoke/html/index.html
+          if-no-files-found: error
           retention-days: 7

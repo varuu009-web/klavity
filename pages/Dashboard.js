@@ -2,13 +2,20 @@ import { BasePage } from './BasePage.js';
 import { expect } from '@playwright/test';
 
 export class DashboardPage extends BasePage {
-    constructor(page) {
+    constructor(page, baseURL) {
         super(page);
 
+        this.dashboardOrigin = new URL(baseURL).origin;
+        // Selecting a project changes the dashboard title to the greeting.
         this.dashboardHeading = page.getByRole('heading', {
-            name: 'Welcome back',
+            name: /^(?:Dashboard|Welcome back)$/,
+            level: 1
+        });
+        this.dashboardSections = page.getByRole('complementary', {
+            name: 'Dashboard sections',
             exact: true
         });
+        this.snapWidgetHost = page.locator('#klavity-widget-host');
         this.reportBugOption = page.getByRole('button', {
             name: 'Report a Bug Snap the page and tell us what broke.',
             exact: true
@@ -36,8 +43,43 @@ export class DashboardPage extends BasePage {
 
     async openDashboard() {
         console.log('Navigating to the dashboard');
-        await this.page.goto('/dashboard');
+        await this.navigate('/dashboard');
+        await this.expectLoaded();
         console.log('Dashboard navigation completed');
+    }
+
+    async expectLoaded() {
+        const timeout = 30000;
+        await Promise.all([
+            // The predicate form of toHaveURL also waits for the full load event.
+            // Read the current URL while the two visible dashboard landmarks render.
+            expect.poll(() => {
+                const url = new URL(this.page.url());
+                if (url.origin !== this.dashboardOrigin || url.pathname !== '/dashboard' || url.hash) {
+                    return false;
+                }
+                return !url.search || (url.searchParams.size === 1 && !!url.searchParams.get('project')?.trim());
+            }, { timeout, message: 'Expected the configured dashboard URL with an optional project' }).toBe(true),
+            expect(this.dashboardSections).toBeVisible({ timeout }),
+            expect(this.dashboardHeading).toBeVisible({ timeout })
+        ]);
+    }
+
+    async openSnapMenu() {
+        // The dashboard can render before Klavity installs its context menu.
+        await expect.poll(
+            () => this.snapWidgetHost.evaluateAll(hosts => hosts.some(host => !!host.shadowRoot)),
+            { timeout: 30000, message: 'Wait for the Klavity Snap widget to initialize' }
+        ).toBe(true);
+
+        await this.dashboardHeading.click({ button: 'right' });
+        await expect(this.reportBugOption, 'Klavity should show Report a Bug after right-click')
+            .toBeVisible({ timeout: 10000 });
+    }
+
+    async openSnapReport() {
+        await this.openSnapMenu();
+        await this.reportBugOption.click();
     }
 
     async prepareBugReport(description) {
