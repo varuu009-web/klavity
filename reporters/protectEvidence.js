@@ -1,3 +1,5 @@
+import { verificationSummary } from '../utils/verification.js';
+
 // Only these data shapes may leave an authenticated test. Never read files
 // supplied by a test, including the runner's automatic error-context attachment.
 const controls = new Set([
@@ -74,6 +76,8 @@ export default class ProtectEvidence {
     }
 
     onTestEnd(test, result) {
+        const diagnostic = result.annotations?.find(a => a.type === 'verification')?.description;
+        if (typeof diagnostic === 'string' && verificationSummary.test(diagnostic)) console.log(diagnostic);
         result.stdout = [];
         result.stderr = [];
         result.attachments = result.attachments.filter(approvedAttachment);

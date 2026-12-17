@@ -48,10 +48,11 @@ export async function authenticate({ headless, statePath, prepareContext }) {
         process.send('login');
         await loginPage.navigate();
         await loginPage.login(email, otp);
-
         process.send('dashboard');
+        let ready = false;
         try {
             await dashboardPage.expectLoaded();
+            ready = true;
         } catch (error) {
             // Sample only the failure state. Never send URLs, text or errors over IPC.
             const url = new URL(page.url());
@@ -70,6 +71,9 @@ export async function authenticate({ headless, statePath, prepareContext }) {
             }
             process.send('dashboard-' + reason);
             throw error;
+        } finally {
+            const summary = await loginPage.verificationOutcome(ready).catch(() => undefined);
+            if (summary) process.send(summary);
         }
         if (statePath) {
             process.send('storage');

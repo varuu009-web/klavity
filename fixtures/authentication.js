@@ -1,4 +1,5 @@
 import { fork } from 'node:child_process';
+import { verificationSummary } from '../utils/verification.js';
 
 const session = new URL('../utils/authSession.js', import.meta.url);
 const stages = new Set([
@@ -35,6 +36,9 @@ export function authFixture(entry = session) {
             let stage = 'startup';
             child.on('message', message => {
                 if (stages.has(message)) stage = message;
+                if (typeof message === 'string' && verificationSummary.test(message)) {
+                    testInfo.annotations.push({ type: 'verification', description: message });
+                }
             });
             child.once('error', () => reject(new Error('Could not start authentication.')));
             child.once('close', code => {
