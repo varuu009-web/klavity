@@ -38,7 +38,7 @@ function approvedAttachment(attachment) {
 }
 
 const overlapCheck = 'The last line must be fully visible above Submit at maximum scroll';
-const authStage = /\bAuthentication failed during (startup|configuration|browser|login|email|verification|dashboard|storage|cleanup|complete)\./;
+const authStage = /\bAuthentication failed during (startup|configuration|browser|login|email|verification|dashboard|storage|cleanup|complete)\.(?: Readiness check (login|route|landmarks|sections|heading|readiness)\.)?/;
 
 // Errors can contain received text, page snapshots, URLs, stack traces and causes.
 // Project them onto fixed messages without changing test outcomes or retry counts.

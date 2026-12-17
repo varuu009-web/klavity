@@ -3,7 +3,9 @@ import { fork } from 'node:child_process';
 const session = new URL('../utils/authSession.js', import.meta.url);
 const stages = new Set([
     'configuration', 'browser', 'login', 'email', 'verification',
-    'dashboard', 'storage', 'cleanup', 'complete'
+    'dashboard', 'storage', 'cleanup', 'complete',
+    'dashboard-login', 'dashboard-route', 'dashboard-landmarks',
+    'dashboard-sections', 'dashboard-heading', 'dashboard-readiness'
 ]);
 
 function privateEnvironment() {
@@ -39,7 +41,8 @@ export function authFixture(entry = session) {
                 if (code === 0 && stage === 'complete') {
                     resolve();
                 } else {
-                    reject(new Error(`Authentication failed during ${stage}. Sensitive details withheld.`));
+                    const detail = stage.replace('dashboard-', 'dashboard. Readiness check ');
+                    reject(new Error(`Authentication failed during ${detail}. Sensitive details withheld.`));
                 }
             });
         }));

@@ -39,12 +39,17 @@ export function verify(directory, statePath) {
     const setup = cases.find(t => t.projectName === 'setup' && t.title === 'Authenticate user and save browser state');
     const smoke = cases.find(t => t.projectName === 'chromium' && t.title === 'TC_001 - Verify dashboard is displayed @smoke');
     if (!setup || !smoke || cases.length !== 2 || summary.errors.length) throw new Error();
+    const setupFailed = ['failed', 'timedOut'].includes(setup.results[0]?.status);
     for (const test of cases) {
+        // Playwright can omit the attempt entirely when a dependency failed.
+        if (test === smoke && setupFailed && smoke.outcome === 'skipped' && test.results.length === 0) continue;
         const [run] = test.results;
         if (test.results.length !== 1 || run.retry !== 0 || run.attachments.length ||
             !['passed', 'failed', 'timedOut', 'skipped'].includes(run.status)) throw new Error();
     }
-    if (setup.results[0].status === 'passed' ? !hasState : smoke.results[0].status !== 'skipped') {
+    if (setupFailed) {
+        if (smoke.results.length && smoke.results[0].status !== 'skipped') throw new Error();
+    } else if (setup.results[0].status !== 'passed' || !hasState || smoke.results[0].status === 'skipped') {
         throw new Error();
     }
 }

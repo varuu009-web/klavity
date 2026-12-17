@@ -50,7 +50,27 @@ export async function authenticate({ headless, statePath, prepareContext }) {
         await loginPage.login(email, otp);
 
         process.send('dashboard');
-        await dashboardPage.expectLoaded();
+        try {
+            await dashboardPage.expectLoaded();
+        } catch (error) {
+            // Sample only the failure state. Never send URLs, text or errors over IPC.
+            const url = new URL(page.url());
+            let reason = 'route';
+            if (url.origin === env.baseURL && url.pathname === '/login') {
+                reason = 'login';
+            } else if (url.origin === env.baseURL && url.pathname === '/dashboard') {
+                const [sections, heading] = await Promise.all([
+                    dashboardPage.dashboardSections.isVisible().catch(() => false),
+                    dashboardPage.dashboardHeading.isVisible().catch(() => false)
+                ]);
+                if (!sections && !heading) reason = 'landmarks';
+                else if (!sections) reason = 'sections';
+                else if (!heading) reason = 'heading';
+                else reason = 'readiness';
+            }
+            process.send('dashboard-' + reason);
+            throw error;
+        }
         if (statePath) {
             process.send('storage');
             await saveState(context, statePath, email, otp);
